@@ -91,6 +91,34 @@ TEST_F(BloomTest, SBF) {
   EXPECT_LE(collisions, kNumElems * 0.008);
 }
 
+// A filter needs -log2(fp_prob) hash functions. The number is stored in 8 bits, and 256 used to
+// wrap to 0, which made Exists() return true for every item.
+TEST_F(BloomTest, HashCountOverflow) {
+  auto* mr = PMR_NS::get_default_resource();
+
+  for (double fp_prob : {2e-77, 1e-77, 1e-100}) {
+    SCOPED_TRACE(fp_prob);
+    SBF sbf(10, fp_prob, 2, mr);
+
+    EXPECT_EQ(sbf.hashfunc_cnt(0), 255u);
+    EXPECT_FALSE(sbf.Exists("a"));
+    EXPECT_TRUE(sbf.Add("a"));
+    EXPECT_TRUE(sbf.Exists("a"));
+    EXPECT_FALSE(sbf.Add("a"));
+  }
+
+  // Every new slice halves fp_prob, so a filter can also cross the limit while it grows.
+  SBF sbf(10, 1e-76, 2, mr);
+  EXPECT_LT(sbf.hashfunc_cnt(0), 255u);
+
+  constexpr unsigned kNumElems = 1000;
+  for (unsigned i = 0; i < kNumElems; ++i)
+    ASSERT_TRUE(sbf.Add(absl::StrCat("item", i))) << i;
+
+  EXPECT_EQ(sbf.hashfunc_cnt(sbf.num_filters() - 1), 255u);
+  EXPECT_FALSE(sbf.Exists("missing"));
+}
+
 TEST_F(BloomTest, DumpAndLoadRoundTrip) {
   auto* mr = PMR_NS::get_default_resource();
   SBF src(10, 0.001, 2, mr);

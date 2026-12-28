@@ -55,6 +55,19 @@ TEST_F(BloomFamilyTest, Basic) {
   EXPECT_THAT(Run({"bf.exists", "b3", "c"}), BoolArg(false));
 }
 
+// The hash count for 2e-77 used to wrap to 0, which created a filter that contains every item.
+TEST_F(BloomFamilyTest, ReserveTinyErrorRate) {
+  for (std::string_view rate : {"2e-77", "1e-100"}) {
+    SCOPED_TRACE(rate);
+    Run({"del", "b1"});
+    EXPECT_EQ(Run({"bf.reserve", "b1", rate, "100"}), "OK");
+    EXPECT_THAT(Run({"bf.exists", "b1", "a"}), IntArg(0));
+    EXPECT_THAT(Run({"bf.add", "b1", "a"}), IntArg(1));
+    EXPECT_THAT(Run({"bf.exists", "b1", "a"}), IntArg(1));
+    EXPECT_THAT(Run({"bf.exists", "b1", "b"}), IntArg(0));
+  }
+}
+
 TEST_F(BloomFamilyTest, Multiple) {
   auto resp = Run({"bf.mexists", "bf1", "a", "b", "c"});
   EXPECT_THAT(resp, RespArray(ElementsAre(IntArg(0), IntArg(0), IntArg(0))));

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "base/logging.h"
 #include "core/compact_object.h"
@@ -34,6 +35,9 @@ uint64_t BitIndex(uint64_t low, uint64_t hi, unsigned i, uint64_t mask) {
 
 constexpr double kDenom = M_LN2 * M_LN2;
 constexpr double kSBFErrorFactor = 0.5;
+
+// A filter needs -log2(fp_prob) hash functions, and Bloom stores their number in uint8_t.
+constexpr double kMaxHashCnt = numeric_limits<uint8_t>::max();
 
 double BPE(double fp_prob) {
   return -log(fp_prob) / kDenom;
@@ -75,7 +79,7 @@ void Bloom::Init(uint64_t entries, double fp_prob, PMR_NS::memory_resource* heap
     fp_prob = 0.5;
   double bpe = BPE(fp_prob);
 
-  hash_cnt_ = ceil(M_LN2 * bpe);
+  hash_cnt_ = min(ceil(M_LN2 * bpe), kMaxHashCnt);
 
   uint64_t bits = uint64_t(ceil(entries * bpe));
   if (bits < 512) {
